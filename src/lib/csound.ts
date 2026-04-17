@@ -17,11 +17,19 @@ class CsoundManager {
       await this.csound.stop();
     }
 
-    // Write CSD to temporary file in Csound's internal FS if needed, 
-    // or just compile from string
-    await this.csound.compileCsdText(csdString);
-    await this.csound.start();
-    this.isStarted = true;
+    // Use compileCsd for Csound 7 WASM compatibility
+    try {
+      if (typeof this.csound.compileCsd === 'function') {
+        await this.csound.compileCsd(csdString);
+      } else {
+        await this.csound.compileCsdText(csdString);
+      }
+      await this.csound.start();
+      this.isStarted = true;
+    } catch (err) {
+      console.error('Failed to start Csound:', err);
+      throw err;
+    }
   }
 
   async stop() {
@@ -40,7 +48,11 @@ class CsoundManager {
 
   async setControlValue(channel: string, value: number) {
     if (this.csound && this.isStarted) {
-      await this.csound.setControlChannel(channel, value);
+      if (typeof this.csound.setControlChannel === 'function') {
+        await this.csound.setControlChannel(channel, value);
+      } else if (typeof this.csound.controlChannel === 'function') {
+        await this.csound.controlChannel(channel, value);
+      }
     }
   }
 

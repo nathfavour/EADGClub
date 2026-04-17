@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@theme {
+  --bg-deep: #12110f;
+  --bg-panel: #24211d;
+  --bg-active: #332f2a;
+  --text-main: #e8e3dc;
+  --text-dim: #948b81;
+  --accent-clay: #a66a4e;
+  --accent-moss: #5d6b4f;
+  --accent-sand: #d1b894;
+  --border-hard: #3d362e;
+  --depth-shadow: 4px 4px 0px #000000;
+}
+
+@layer base {
+  body {
+    @apply bg-[var(--bg-deep)] text-[var(--text-main)];
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  }
+}

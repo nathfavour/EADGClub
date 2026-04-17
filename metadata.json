@@ -1,0 +1,6 @@
+{
+  "name": "Cosc",
+  "description": "An AI-native, browser-based DAW treating music as code with Csound WASM and Git-based version control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

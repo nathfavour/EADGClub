@@ -6,6 +6,7 @@ import {
   ChevronRight, HardDrive, Cpu, Mic2, Activity
 } from 'lucide-react';
 import { Terminal } from './components/Terminal';
+import { Sequencer } from './components/Sequencer';
 import { initFileSystem, writeFile, readFile, listDir, commit, pushToGithub } from './lib/fs';
 import { csoundManager } from './lib/csound';
 import { aiAgent } from './lib/ai';
@@ -20,6 +21,8 @@ export default function App() {
   const [fileContent, setFileContent] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [gitToken, setGitToken] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'prompt' | 'code'>('prompt');
+  const [tracks, setTracks] = useState<any[]>([]);
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -34,18 +37,23 @@ export default function App() {
 
   useEffect(() => {
     const startup = async () => {
-      setLogs([{ text: 'Initializing Virtual Filesystem (LightningFS)...', type: 'system' }]);
-      await initFileSystem();
-      setLogs(prev => [...prev, { text: 'Git Environment Ready.', type: 'system' }]);
-      
-      const meta = await readFile('/project.json');
-      setProjectMetadata(JSON.parse(meta));
-      
-      setLogs(prev => [...prev, { text: 'Starting Csound WASM Audio Engine...', type: 'system' }]);
-      await csoundManager.init();
-      setLogs(prev => [...prev, { text: 'System Online. Ready for prompts.', type: 'system' }]);
-      
-      setIsReady(true);
+      try {
+        setLogs([{ text: 'Initializing Virtual Filesystem (LightningFS)...', type: 'system' }]);
+        await initFileSystem();
+        setLogs(prev => [...prev, { text: 'Git Environment Ready.', type: 'system' }]);
+        
+        const meta = await readFile('/project.json');
+        setProjectMetadata(JSON.parse(meta));
+        
+        setLogs(prev => [...prev, { text: 'Starting Csound WASM Audio Engine...', type: 'system' }]);
+        await csoundManager.init();
+        setLogs(prev => [...prev, { text: 'System Online. Ready for prompts.', type: 'system' }]);
+        
+        setIsReady(true);
+      } catch (err: any) {
+        setLogs(prev => [...prev, { text: `Initialization Error: ${err.message}`, type: 'system' }]);
+        console.error('Fatal Initialization Error:', err);
+      }
     };
     startup();
   }, []);
@@ -77,6 +85,17 @@ export default function App() {
         for (const edit of aiResponse.instrument_edits) {
           await writeFile(`/src/instruments/${edit.name}.orc`, edit.code);
           setLogs(prev => [...prev, { text: `✔ Created/Updated instrument: ${edit.name}`, type: 'system' }]);
+          
+          // Update tracks state
+          setTracks(prev => {
+            if (prev.find(t => t.name === edit.name)) return prev;
+            return [...prev, { 
+              id: Math.random().toString(36).substr(2, 9),
+              name: edit.name,
+              type: 'synth',
+              isActive: true
+            }];
+          });
         }
       }
 
@@ -240,6 +259,13 @@ ${combinedSco}
         </div>
 
         <div className="flex items-center gap-4">
+          <button 
+            onClick={() => setViewMode(viewMode === 'prompt' ? 'code' : 'prompt')}
+            className={`flex items-center gap-2 text-[10px] font-bold px-3 py-1.5 border border-[var(--border-hard)] tracking-widest transition-all ${viewMode === 'code' ? 'bg-[var(--accent-clay)] text-white' : 'text-[var(--text-dim)] hover:text-white'}`}
+          >
+            <Cpu size={14} />
+            {viewMode === 'code' ? 'CODE_MODE ACTIVE' : 'OPEN ARCHITECTURE'}
+          </button>
           <button onClick={handleExport} className="text-stone-500 hover:text-white transition-colors" title="Export Structure">
             <Download size={18} />
           </button>
@@ -252,93 +278,112 @@ ${combinedSco}
         </div>
       </nav>
 
-      <main className="grid grid-cols-12 h-[calc(100vh-64px)] p-6 gap-6">
-        {/* Left Column: Explorer & Utils */}
-        <div className="col-span-3 flex flex-col gap-6">
-          <div className="flex-1 bg-[var(--bg-panel)] border border-[var(--border-hard)] p-4 flex flex-col gap-4 shadow-[var(--depth-shadow)]">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-[var(--accent-sand)] uppercase tracking-widest flex items-center gap-2">
-                <Folder size={12} /> Project Navigator
-              </span>
-              <button className="p-1 hover:bg-[var(--bg-active)] transition-colors text-[var(--text-dim)]">
-                <RefreshCw size={12} />
-              </button>
-            </div>
-            
-            <div className="space-y-1">
-              <FileItem name="main.csd" active={activeFile === 'main.csd'} />
-              <div className="py-2 pl-2">
-                <div className="text-[9px] text-[var(--text-dim)] uppercase mb-2">Instruments</div>
-                <FileItem name="classic_fm.orc" />
-                <FileItem name="drone_pad.orc" />
+      <main className="max-w-7xl mx-auto w-full flex-1 p-8 flex flex-col gap-8 transition-all duration-700">
+        
+        {/* Top Control Strip */}
+        <div className="flex items-center justify-between gap-6">
+           <div className="flex-1 h-32 bg-[var(--bg-panel)] border border-[var(--border-hard)] p-6 flex flex-col justify-between shadow-[var(--depth-shadow)] relative group">
+              <div className="flex justify-between items-start">
+                 <span className="text-[10px] font-bold text-[var(--accent-sand)] uppercase tracking-widest flex items-center gap-2">
+                   <Activity size={12} className="text-[var(--accent-clay)]" /> Signal Intelligence
+                 </span>
+                 <Volume2 size={12} className="text-[var(--text-dim)]" />
               </div>
-              <div className="py-2 pl-2">
-                <div className="text-[9px] text-[var(--text-dim)] uppercase mb-2">Scores</div>
-                <FileItem name="main_seq.sco" />
-              </div>
-            </div>
-
-            <div className="mt-auto pt-4 border-t border-[var(--border-hard)]">
-              <div className="bg-[var(--bg-deep)] p-3 flex items-center justify-between border border-[var(--border-hard)]">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 bg-[var(--bg-active)] flex items-center justify-center text-[var(--text-dim)]">
-                    <Cpu size={14} />
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-[var(--text-main)] font-bold tracking-tight">Git Revision</div>
-                    <div className="text-[9px] text-[var(--text-dim)] font-mono uppercase">a7d2f9e // AI_GEN</div>
-                  </div>
-                </div>
-                <GitBranch size={14} className="text-[var(--accent-moss)]" />
-              </div>
-            </div>
-          </div>
-
-          <div className="h-48 bg-[var(--bg-panel)] border border-[var(--border-hard)] p-4 flex flex-col justify-between relative shadow-[var(--depth-shadow)]">
-             <div className="flex justify-between items-start">
-               <span className="text-[10px] font-bold text-[var(--accent-sand)] uppercase tracking-widest">Master Mix</span>
-               <Volume2 size={12} className="text-[var(--text-dim)]" />
-             </div>
-             
-             {/* Viz placeholder */}
-             <div className="flex items-end gap-[2px] h-20 opacity-30">
-               {Array.from({ length: 40 }).map((_, i) => (
-                 <motion.div 
+              
+              <div className="flex items-end gap-[3px] h-12 opacity-40 group-hover:opacity-60 transition-opacity">
+                {Array.from({ length: 60 }).map((_, i) => (
+                  <motion.div 
                     key={i}
-                    animate={isPlaying ? { height: [2, Math.random() * 80, 2] } : { height: 2 }}
-                    transition={{ duration: 0.5, repeat: Infinity }}
+                    animate={isPlaying ? { height: [2, Math.random() * 40 + 5, 2] } : { height: 2 }}
+                    transition={{ duration: 0.4, repeat: Infinity, delay: i * 0.01 }}
                     className="flex-1 bg-[var(--accent-sand)]"
-                 />
-               ))}
-             </div>
+                  />
+                ))}
+              </div>
 
-             <div className="flex justify-between items-center text-[9px] font-mono text-[var(--text-dim)]">
-               <span>-INF</span>
-               <span>0.0 DB</span>
-             </div>
-             
-             {/* Hardware details */}
-             <div className="absolute top-0 right-0 p-1 opacity-5">
-               <span className="text-[40px] font-bold select-none">COSC-X1</span>
-             </div>
-          </div>
+              <div className="absolute top-0 right-0 p-2 opacity-5 pointer-events-none">
+                 <span className="text-[32px] font-black italic">COSC-X1</span>
+              </div>
+           </div>
+
+           <div className="w-64 h-32 bg-[var(--bg-panel)] border border-[var(--border-hard)] p-6 flex flex-col justify-between shadow-[var(--depth-shadow)]">
+              <div className="text-[10px] font-bold text-[var(--accent-sand)] uppercase tracking-widest">Master Amplitude</div>
+              <div className="flex flex-col gap-3">
+                 <input 
+                    type="range" 
+                    min="0" 
+                    max="1" 
+                    step="0.01" 
+                    defaultValue="0.8" 
+                    onChange={(e) => csoundManager.setControlValue('global_volume', parseFloat(e.target.value))}
+                    className="w-full h-1 bg-[var(--bg-deep)] outline-none accent-[var(--accent-clay)] cursor-pointer"
+                 />
+                 <div className="flex justify-between text-[8px] font-mono text-[var(--text-dim)] uppercase">
+                    <span>Mute</span>
+                    <span>Unity</span>
+                    <span>Peak</span>
+                 </div>
+              </div>
+           </div>
         </div>
 
-        {/* Center/Right: Console & Terminal */}
-        <div className="col-span-9 flex flex-col gap-6">
-          <div className="flex-1">
-            <Terminal 
-              logs={logs} 
-              onCommand={handleCommand} 
-            />
-          </div>
+        {/* Central Orchestrator / Prompt Panel */}
+        <div className="flex-1 grid grid-cols-12 gap-8 min-h-0">
+           {/* Left utility (Code Mode Only) */}
+           <AnimatePresence>
+             {viewMode === 'code' && (
+               <motion.div 
+                 initial={{ width: 0, opacity: 0 }}
+                 animate={{ width: '100%', opacity: 1 }}
+                 exit={{ width: 0, opacity: 0 }}
+                 className="col-span-3 overflow-hidden"
+               >
+                 <div className="h-full bg-[var(--bg-panel)] border border-[var(--border-hard)] p-5 flex flex-col gap-6 shadow-[var(--depth-shadow)]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold text-[var(--text-dim)] uppercase tracking-widest flex items-center gap-2">
+                        <Folder size={12} /> Architecture
+                      </span>
+                    </div>
+                    <div className="flex-1 overflow-y-auto space-y-2">
+                        <FileItem name="main.csd" active />
+                        <div className="pl-4 space-y-1">
+                           <div className="text-[9px] text-[var(--accent-clay)] uppercase opacity-50 mb-1">Instruments</div>
+                           <FileItem name="bass_fm.orc" />
+                           <FileItem name="drums_v1.orc" />
+                        </div>
+                    </div>
+                 </div>
+               </motion.div>
+             )}
+           </AnimatePresence>
 
-          <div className="h-24 grid grid-cols-4 gap-4">
-            <StatCard label="LLM Throughput" value={isProcessing ? "PROCESSING..." : "READY"} sub="Gemini Flash 3.0" active={isProcessing} />
-            <StatCard label="WASM Memory" value="128MB" sub="Limit: 1024MB" />
-            <StatCard label="IO Buffers" value="1024" sub="Latency: ~23ms" />
-            <StatCard label="Git Mode" value="AUTO" sub="Diff-on-Save" />
-          </div>
+           {/* Main Center Area */}
+           <div className={`${viewMode === 'code' ? 'col-span-9' : 'col-span-12'} flex flex-col gap-8 transition-all duration-700 min-h-0`}>
+              <div className="h-1/2 flex flex-col">
+                 <Terminal 
+                    logs={logs} 
+                    onCommand={handleCommand} 
+                 />
+              </div>
+              
+              <div className="flex-1 min-h-[250px]">
+                 <Sequencer tracks={tracks} isPlaying={isPlaying} />
+              </div>
+           </div>
+        </div>
+
+        {/* Footer Hardware Stats */}
+        <div className="h-20 grid grid-cols-4 gap-6 shrink-0">
+           <StatCard label="LLM Intelligence" value={isProcessing ? "PROCESSING" : "STANDBY"} sub="A7-X Cortex" active={isProcessing} />
+           <StatCard label="Synthesis Threads" value="128 Samples" sub="Low Latency WASM" />
+           <StatCard label="Git Automation" value="COMMIT_SYNC" sub="Version 0.1.0" />
+           <div className="bg-[var(--bg-panel)] border border-[var(--border-hard)] p-4 flex items-center justify-between shadow-[var(--depth-shadow)]">
+              <div>
+                 <div className="text-[9px] font-bold text-[var(--text-dim)] uppercase">Hardware ID</div>
+                 <div className="text-xs font-mono text-[var(--accent-sand)]">COSC-NODE-{Math.random().toString(36).substr(2, 6).toUpperCase()}</div>
+              </div>
+              <GitBranch size={16} className="text-[var(--accent-moss)] opacity-40" />
+           </div>
         </div>
       </main>
       
@@ -365,11 +410,14 @@ function FileItem({ name, active = false }: { name: string; active?: boolean }) 
 
 function StatCard({ label, value, sub, active = false }: { label: string; value: string; sub: string; active?: boolean }) {
   return (
-    <div className="bg-[var(--bg-panel)] border border-[var(--border-hard)] p-3 flex flex-col justify-center gap-1 shadow-[var(--depth-shadow)] relative overflow-hidden">
-      {active && <motion.div animate={{ opacity: [0.1, 0.3, 0.1] }} transition={{ repeat: Infinity, duration: 1 }} className="absolute inset-0 bg-[var(--accent-clay)]/10 pointer-events-none" />}
-      <div className="text-[9px] font-bold text-[var(--text-dim)] uppercase tracking-tighter">{label}</div>
-      <div className={`text-sm font-black tracking-tight ${active ? 'text-[var(--accent-clay)]' : 'text-[var(--text-main)]'}`}>{value}</div>
-      <div className="text-[9px] text-[var(--text-dim)] font-mono italic">{sub}</div>
+    <div className="bg-[var(--bg-panel)] border border-[var(--border-hard)] p-4 flex flex-col justify-center gap-0.5 shadow-[var(--depth-shadow)] relative overflow-hidden group">
+      {active && <motion.div animate={{ opacity: [0.05, 0.15, 0.05] }} transition={{ repeat: Infinity, duration: 1.5 }} className="absolute inset-0 bg-[var(--accent-clay)] pointer-events-none" />}
+      <div className="flex items-center justify-between mb-1">
+        <div className="text-[8px] font-bold text-[var(--accent-sand)] uppercase tracking-widest opacity-60">{label}</div>
+        <div className={`w-1.5 h-1.5 rounded-full shadow-[0_0_5px_currentColor] transition-colors duration-500 ${active ? 'bg-[var(--accent-clay)] text-[var(--accent-clay)] animate-pulse' : 'bg-[var(--bg-deep)] text-transparent'}`} />
+      </div>
+      <div className={`text-sm font-bold tracking-tight uppercase ${active ? 'text-[var(--text-main)]' : 'text-[var(--text-main)]'}`}>{value}</div>
+      <div className="text-[8px] font-mono text-[var(--text-dim)] uppercase tracking-tighter">{sub}</div>
     </div>
   )
 }

@@ -11,27 +11,59 @@ const fs = new FS('cosc-fs');
 const dir = '/cosc-project';
 
 export const initFileSystem = async () => {
-  try {
-    const stats = await fs.promises.stat(dir);
-  } catch (e) {
-    await fs.promises.mkdir(dir);
-    // Initialize git repo if it doesn't exist
-    await git.init({ fs, dir });
-    
-    // Create initial structure
-    await writeFile('/src/main.csd', INITIAL_CSD);
-    await fs.promises.mkdir(`${dir}/src/instruments`);
-    await fs.promises.mkdir(`${dir}/src/scores`);
-    await writeFile('/project.json', JSON.stringify({
-      name: 'Untitled Project',
-      bpm: 120,
-      key: 'C Major',
-      ai_state: {},
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString()
-    }, null, 2));
+  const safeMkdir = async (path: string) => {
+    try {
+      await fs.promises.mkdir(path);
+    } catch (err: any) {
+      if (err.code !== 'EEXIST') throw err;
+    }
+  };
 
-    await commit('Initial project structure');
+  try {
+    // Check if both the directory and project.json exist
+    await fs.promises.stat(dir);
+    await fs.promises.stat(`${dir}/project.json`);
+  } catch (e) {
+    // If anything is missing, perform a clean initialization
+    await safeMkdir(dir);
+    
+    // Initialize git repo if .git doesn't exist
+    try {
+      await fs.promises.stat(`${dir}/.git`);
+    } catch {
+      await git.init({ fs, dir });
+    }
+    
+    // Ensure structure
+    const folders = ['/src', '/src/instruments', '/src/scores'];
+    for (const folder of folders) {
+      await safeMkdir(`${dir}${folder}`);
+    }
+
+    try {
+      await readFile('/src/main.csd');
+    } catch {
+      await writeFile('/src/main.csd', INITIAL_CSD);
+    }
+
+    try {
+      await readFile('/project.json');
+    } catch {
+      await writeFile('/project.json', JSON.stringify({
+        name: 'Untitled Project',
+        bpm: 120,
+        key: 'C Major',
+        ai_state: {},
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      }, null, 2));
+    }
+
+    try {
+      await commit('Project structure verified/initialized');
+    } catch (err) {
+      console.warn('Initial commit failed, skipping:', err);
+    }
   }
 };
 
